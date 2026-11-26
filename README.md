@@ -14,5 +14,8 @@ Windows Search UI uses webview2. Even with web searching disabled, windows searc
 Bypassing policy might needed as running this in powershell might trigger security blocks
 
 ```powershell
+
 powershell.exe -ExecutionPolicy Bypass -File .\Enable-WindowsSearchUI.ps1
+powershell.exe -ExecutionPolicy Bypass -File .\Disable-WindowsSearchUI.ps1
+
 ```
