@@ -1,0 +1,117 @@
+
+# ----------------------------------------------------------------------------------------------------------
+# Windows Search UI profile functions
+# Paste this file's contents into $PROFILE, or dot-source the file from $PROFILE.
+# These functions disable/enable the Windows Search UI policy only; Windows Search
+# indexing remains enabled.
+
+function Invoke-WindowsSearchUIAdmin {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [scriptblock]$Action
+    )
+
+    $principal = New-Object Security.Principal.WindowsPrincipal(
+        [Security.Principal.WindowsIdentity]::GetCurrent()
+    )
+
+    if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        & $Action
+        return
+    }
+
+    Write-Host "Requesting administrator privileges..."
+
+    # Encode the action so registry paths and PowerShell quoting survive the
+    # elevated process boundary without requiring a temporary script file.
+    $payload = @"
+`$ErrorActionPreference = 'Stop'
+& {
+$($Action.ToString())
+}
+gpupdate.exe /target:computer /force
+"@
+    $encodedPayload = [Convert]::ToBase64String(
+        [Text.Encoding]::Unicode.GetBytes($payload)
+    )
+
+    $process = Start-Process powershell.exe `
+        -Verb RunAs `
+        -Wait `
+        -PassThru `
+        -ArgumentList @(
+            '-NoProfile',
+            '-ExecutionPolicy', 'Bypass',
+            '-EncodedCommand', $encodedPayload
+        )
+
+    if ($process.ExitCode -ne 0) {
+        throw "The elevated Windows Search UI operation failed with exit code $($process.ExitCode)."
+    }
+}
+
+function Disable-WindowsSearchUI {
+    [CmdletBinding()]
+    param()
+
+    Invoke-WindowsSearchUIAdmin -Action {
+        $registryPath = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Search'
+
+        if (-not (Test-Path $registryPath)) {
+            New-Item -Path $registryPath -Force | Out-Null
+        }
+
+        New-ItemProperty `
+            -Path $registryPath `
+            -Name 'DisableSearch' `
+            -PropertyType DWord `
+            -Value 1 `
+            -Force | Out-Null
+
+        Write-Host 'Windows Search UI policy disabled.' -ForegroundColor Green
+        Write-Host 'Windows Search indexing remains enabled.'
+        Write-Host 'Refreshing Computer Group Policy...'
+    }
+
+    Write-Host ''
+    Write-Host 'A sign-out or reboot may be required before the Search UI fully disappears.'
+}
+
+function Enable-WindowsSearchUI {
+    [CmdletBinding()]
+    param()
+
+    Invoke-WindowsSearchUIAdmin -Action {
+        $registryPath = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Search'
+
+        if (Test-Path $registryPath) {
+            $value = Get-ItemProperty `
+                -Path $registryPath `
+                -Name 'DisableSearch' `
+                -ErrorAction SilentlyContinue
+
+            if ($null -ne $value) {
+                Remove-ItemProperty `
+                    -Path $registryPath `
+                    -Name 'DisableSearch' `
+                    -Force
+
+                Write-Host 'DisableSearch policy removed.' -ForegroundColor Green
+            }
+            else {
+                Write-Host 'DisableSearch policy is already absent.'
+            }
+        }
+        else {
+            Write-Host 'Windows Search policy key does not exist; Search UI is already unconfigured.'
+        }
+
+        Write-Host 'Refreshing Computer Group Policy...'
+    }
+
+    Write-Host ''
+    Write-Host 'A sign-out or reboot may be required before the Search UI returns.'
+}
+
+# ----------------------------------------------------------------------------------------------------------

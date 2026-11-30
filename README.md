@@ -19,3 +19,25 @@ powershell.exe -ExecutionPolicy Bypass -File .\Enable-WindowsSearchUI.ps1
 powershell.exe -ExecutionPolicy Bypass -File .\Disable-WindowsSearchUI.ps1
 
 ```
+
+## PowerShell profile functions
+
+`src\pwsh.profile.txt` contains copy-pasteable functions for `$PROFILE`:
+
+Open `$PROFILE`, then copy and paste the contents of
+`src\pwsh.profile.txt` into it. To open the profile in Notepad:
+
+```powershell
+notepad $PROFILE
+```
+
+After restarting PowerShell, use:
+
+```powershell
+Disable-WindowsSearchUI
+Enable-WindowsSearchUI
+```
+
+The functions request administrator privileges automatically and refresh computer
+Group Policy. They do not stop Windows Search indexing or terminate Search/WebView2
+processes.
